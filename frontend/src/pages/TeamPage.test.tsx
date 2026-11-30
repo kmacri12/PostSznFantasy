@@ -129,6 +129,35 @@ describe("TeamPage", () => {
     expect(within(eliminated).getByText("Eliminated in Divisional")).toBeInTheDocument();
   });
 
+  it("keeps every earlier round's losers in Eliminated, latest round first", () => {
+    const wildCardLoser = lineupPlayer({
+      id: 4,
+      name: "Dak Prescott",
+      position: "QB",
+      status: "eliminated",
+      eliminatedRound: 1,
+    });
+    mocks.team = {
+      ...team,
+      lineups: [
+        roundLineup(1),
+        roundLineup(2),
+        roundLineup(3, {
+          eliminated: [flowers, wildCardLoser],
+          firstKickoff: "2020-01-01T00:00:00Z",
+        }),
+        roundLineup(4),
+      ],
+    } as unknown as TeamDetails;
+    renderTeam();
+    const eliminated = screen.getByRole("region", { name: "Eliminated" });
+    expect(
+      within(eliminated)
+        .getAllByText(/^Eliminated in /)
+        .map((row) => row.textContent),
+    ).toEqual(["Eliminated in Divisional", "Eliminated in Wild Card"]);
+  });
+
   it("shows the same lineup, empty, before the draft, with team QB help", () => {
     mocks.team = undrafted;
     mocks.settings = { teamQb: true, teamK: false };

@@ -8,7 +8,6 @@ import { formatPoints } from "../league/standingsView";
 import {
   BENCH_GROUP_ID,
   benchPlayersOf,
-  eliminatedLastRound,
   roundIsFinal,
   roundScore,
   slotLabel,
@@ -128,12 +127,13 @@ const slotHelp = (slot: string, units: TeamUnits | undefined): HelpTipCopy | und
 };
 
 /**
- * One round of a team: Starters, Bench, and who went out last round. The same groups show
+ * One round of a team: Starters, Bench, and everyone whose team went out in an earlier round
+ * (most recent first, the API's order). The same groups show
  * before the draft, empty, as after it.
  */
 const LineupRound = ({ lineup, teamUnits, onOpenPlayer, onFillSlot }: Props) => {
   const bench = benchPlayersOf(lineup);
-  const eliminated = eliminatedLastRound(lineup);
+  const { eliminated } = lineup;
   return (
     <Box
       sx={{

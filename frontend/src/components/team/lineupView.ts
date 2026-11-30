@@ -177,10 +177,6 @@ export const hurtStartersMessage = (hurt: LineupPlayer[]): string => {
   return `${hurt.length} starters are hurt: ${hurt.map((player) => player.name).join(", ")}. Swap them out before their games start.`;
 };
 
-/** Only the players whose team went out last round; anyone out earlier is gone from the page. */
-export const eliminatedLastRound = (lineup: RoundLineup): LineupPlayer[] =>
-  lineup.eliminated.filter((player) => player.eliminatedRound === lineup.round - 1);
-
 export const sumPoints = (players: (LineupPlayer | null)[]): number =>
   Math.round(players.reduce((total, player) => total + (player?.points ?? 0), 0) * 100) / 100;
 
