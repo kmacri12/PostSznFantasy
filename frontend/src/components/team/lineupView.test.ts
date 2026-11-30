@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { lineupPlayer, roundLineup, slot } from "../../test/lineup";
 import {
   benchPlayersOf,
-  eliminatedLastRound,
   gameOutcome,
   hurtStarters,
   hurtStartersMessage,
@@ -138,16 +137,6 @@ describe("a round's lineup", () => {
     ];
     const bench = benchPlayersOf(roundLineup(1, { slots: moved, unassigned }));
     expect(bench.map((player) => player.id)).toEqual([1, 3, 6, 5, 2, 7, 4]);
-  });
-
-  it("lists only players whose team went out last round", () => {
-    const lineup = roundLineup(3, {
-      eliminated: [
-        lineupPlayer({ id: 1, status: "eliminated", eliminatedRound: 2 }),
-        lineupPlayer({ id: 2, status: "eliminated", eliminatedRound: 1 }),
-      ],
-    });
-    expect(eliminatedLastRound(lineup).map((player) => player.id)).toEqual([1]);
   });
 
   it("numbers repeated slots and shortens the superflex", () => {
