@@ -67,6 +67,10 @@ def _team(team: NFLTeam) -> BracketTeam:
     )
 
 
+# Grouped like a lineup (QB, RB, WR, TE, K, DST), best first within a position.
+_POSITION_ORDER = {position.value: i for i, position in enumerate(PlayerPosition)}
+
+
 def _side(
     team: NFLTeam,
     points: int | None,
@@ -74,7 +78,12 @@ def _side(
 ) -> GameSide:
     ordered = sorted(
         players,
-        key=lambda p: (-(p.points or 0), p.fantasy_team is None, p.name),
+        key=lambda p: (
+            _POSITION_ORDER.get(p.position, len(_POSITION_ORDER)),
+            -(p.points or 0),
+            p.fantasy_team is None,
+            p.name,
+        ),
     )
     return GameSide(team=_team(team), points=points, players=ordered)
 

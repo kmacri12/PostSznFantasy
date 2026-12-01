@@ -195,6 +195,7 @@ async def test_a_game_lists_each_sides_players_with_game_points_and_fantasy_team
     await _field(db)
     db.add(NFLPlayer(id=13, name="Rb Undrafted", position="RB", team_id=2))
     db.add(NFLPlayer(id=14, name="Te Quiet", position="TE", team_id=2))
+    db.add(NFLPlayer(id=15, name="Qb Backup", position="QB", team_id=2))
     await db.flush()
     db.add_all(
         [
@@ -202,6 +203,7 @@ async def test_a_game_lists_each_sides_players_with_game_points_and_fantasy_team
             TeamPlayer(season_id=season.id, team_id=teams[0].id, player_id=12),
             NFLPlayerGameStats(game_id="wc", player_id=10, passing_yards=250),
             NFLPlayerGameStats(game_id="wc", player_id=13, rushing_yards=40),
+            NFLPlayerGameStats(game_id="wc", player_id=15, passing_yards=25),
             # Nobody drafted him and he scored nothing: left out.
             NFLPlayerGameStats(game_id="wc", player_id=14),
         ]
@@ -220,8 +222,13 @@ async def test_a_game_lists_each_sides_players_with_game_points_and_fantasy_team
     ]
     assert home == [("Qb One", 10.0, "Team 1", True)]
     away = [(p["name"], p["points"], p["fantasyTeam"]) for p in body["away"]["players"]]
-    # Best first; a drafted player with no line yet still shows, without points.
-    assert away == [("Rb Undrafted", 4.0, None), ("Wr Two", None, "Team 0")]
+    # By position (QB, RB, WR, ...), then best first: the backup QB's 1 point still
+    # leads; a drafted player with no line yet still shows, without points.
+    assert away == [
+        ("Qb Backup", 1.0, None),
+        ("Rb Undrafted", 4.0, None),
+        ("Wr Two", None, "Team 0"),
+    ]
 
     async with client_as("uid-1") as client:
         missing = await client.get(f"/api/seasons/{season.id}/games/nope")
