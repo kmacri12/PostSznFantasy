@@ -23,7 +23,7 @@ from api.db.models import (
     TeamPlayer,
     User,
 )
-from api.services import push
+from api.services import player_alerts, push
 from api.services.player_alerts import (
     send_round_alerts,
     send_score_alerts,
@@ -319,8 +319,10 @@ async def test_round_result_and_elimination_go_out_once_each(
     assert by_user[entries["round_result"].user_id] == "user0"
     assert by_user[entries["team_eliminated"].user_id] == "user1"
     messages = {m.title: m for _, m in sent}
-    result = messages["Wild Card is final"]
-    assert result.body == "Test League: you're 1st with 20.5 points (20.5 this round)."
+    result = messages["Wild Card round results"]
+    assert (
+        result.body == "You're 1st in Test League. 20.5 points this round, 20.5 total."
+    )
     assert result.url == f"/leagues/{league_id}"
     out = messages["Your last player's team lost"]
     assert out.body == (
@@ -330,6 +332,8 @@ async def test_round_result_and_elimination_go_out_once_each(
         "seasonId": teams[0].season_id,
         "teamId": teams[0].id,
         "round": 1,
+        "rank": 1,
+        "rankChange": 0,
     }
 
 
@@ -343,11 +347,24 @@ async def test_the_round_result_says_how_far_a_team_moved(
     await _standings(db, teams[1], 1, wild_card="5", divisional="20")
 
     assert await send_round_alerts(db, 2027, NOW) == 2
-    assert {m.title for _, m in sent} == {"Divisional is final"}
+    assert {m.title for _, m in sent} == {"Divisional round results"}
     assert sorted(m.body for _, m in sent) == [
-        "Test League: you're 1st, up 1 with 25 points (20 this round).",
-        "Test League: you're 2nd, down 1 with 10 points (0 this round).",
+        "You're 1st in Test League, up 1 spot. 20 points this round, 25 total.",
+        "You're 2nd in Test League, down 1 spot. 0 points this round, 10 total.",
     ]
+
+
+def test_round_titles_and_moves_read_as_sentences() -> None:
+    titles = [player_alerts._round_results_title(r) for r in (1, 2, 3, 4)]
+    assert titles == [
+        "Wild Card round results",
+        "Divisional round results",
+        "Conference Championship results",
+        "Super Bowl results",
+    ]
+    assert player_alerts._movement(0) == ""
+    assert player_alerts._movement(2) == ", up 2 spots"
+    assert player_alerts._movement(-1) == ", down 1 spot"
 
 
 async def test_nothing_goes_out_before_a_game_is_final(

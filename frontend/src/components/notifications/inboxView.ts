@@ -21,6 +21,30 @@ const scoredBody = (item: InboxItem, league: string): string => {
   return `${who} scored in ${league}.`;
 };
 
+/** "Divisional round results" but "Super Bowl results", as the push titles them. */
+const roundResultsTitle = (roundNumber: number | undefined): string => {
+  const name = roundNumber ? ROUND_LABELS[roundNumber] : undefined;
+  if (!name || !roundNumber) return "Round results";
+  return roundNumber <= 2 ? `${name} round results` : `${name} results`;
+};
+
+const ordinal = (n: number): string => {
+  const teen = n % 100 >= 10 && n % 100 <= 20;
+  const suffix = teen ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10];
+  return `${n}${suffix ?? "th"}`;
+};
+
+/** "You're 1st in Family League, up 2 spots."; entries from before the rank was kept point at the standings. */
+const roundResultsBody = (item: InboxItem, league: string): string => {
+  const { rank, rankChange = 0, round: roundNumber } = item.payload;
+  if (!rank) return `See the standings in ${league}.`;
+  const standing = roundNumber === 4 ? "You finished" : "You're";
+  const spots = Math.abs(rankChange) === 1 ? "spot" : "spots";
+  const move =
+    rankChange === 0 ? "" : `, ${rankChange > 0 ? "up" : "down"} ${Math.abs(rankChange)} ${spots}`;
+  return `${standing} ${ordinal(rank)} in ${league}${move}.`;
+};
+
 /** Wording and link for one inbox entry; an unknown kind (a newer API) still links to its league. */
 export const describeNotification = (item: InboxItem): InboxLine => {
   // Entries are at most 30 days old, so they belong to the league's current season, the one
@@ -84,8 +108,8 @@ export const describeNotification = (item: InboxItem): InboxLine => {
       };
     case "round_result":
       return {
-        title: `${round ? `${round} is` : "The round is"} final`,
-        body: `See how you moved in ${league}.`,
+        title: roundResultsTitle(item.payload.round),
+        body: roundResultsBody(item, league),
         path: paths.home,
       };
     case "team_eliminated":
