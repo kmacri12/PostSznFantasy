@@ -15,7 +15,12 @@ import {
   Typography,
 } from "@mui/material";
 import { useMemo, useState } from "react";
-import { useDraftPool, useLeagueSettings, usePlayerSeasonStats } from "../../api/queries";
+import {
+  useDraftPool,
+  useLeagueSettings,
+  usePlayerSeasonStats,
+  usePostseasonPoints,
+} from "../../api/queries";
 import type { DraftPick } from "../../api/types";
 import { radii, tokens } from "../../theme";
 import EmptyState from "../common/EmptyState";
@@ -34,9 +39,11 @@ import {
   flexPositions,
   type Owner,
   ownersByPlayer,
+  PLAYOFF_SORT,
   type PlayerRow,
   POSITION_FILTERS,
   type SeasonStatsRow,
+  showsPlayoffs,
   sortOptions,
   sortRows,
 } from "./playerRows";
@@ -86,12 +93,24 @@ interface RowProps {
   owner: Owner | undefined;
   myTeamId: number | null;
   year: number;
+  /** Show the playoff points and stat line instead of the regular season's. */
+  playoffs: boolean;
   draft: DraftActions | undefined;
   armed: boolean;
   onDraft: () => void;
 }
 
-const PlayerListItem = ({ row, owner, myTeamId, year, draft, armed, onDraft }: RowProps) => {
+const PlayerListItem = ({
+  row,
+  owner,
+  myTeamId,
+  year,
+  playoffs,
+  draft,
+  armed,
+  onDraft,
+}: RowProps) => {
+  const points = playoffs ? row.playoffPoints : row.points;
   const capReason = draft?.capped[row.position];
   const queued = draft?.queue.includes(row.id) ?? false;
   const pending = draft?.pendingPlayerId === row.id;
@@ -151,7 +170,7 @@ const PlayerListItem = ({ row, owner, myTeamId, year, draft, armed, onDraft }: R
           <TeamLogo abbreviation={row.team} />
           {row.team}
           {" · "}
-          {drafted && owner ? ownerText(owner) : row.line}
+          {drafted && owner ? ownerText(owner) : playoffs ? row.playoffLine : row.line}
           {row.eliminated && " · Eliminated"}
         </Typography>
         {capReason && (
@@ -169,12 +188,14 @@ const PlayerListItem = ({ row, owner, myTeamId, year, draft, armed, onDraft }: R
           }}
         />
       )}
-      {row.points !== null && (
+      {points !== null && (
         <Box sx={{ textAlign: "right", minWidth: 44 }}>
           <Typography sx={{ fontSize: 15, fontWeight: 700, lineHeight: 1.2 }}>
-            {row.points.toFixed(1)}
+            {points.toFixed(1)}
           </Typography>
-          <Typography sx={{ fontSize: 10, color: tokens.muted }}>{year} pts</Typography>
+          <Typography sx={{ fontSize: 10, color: tokens.muted }}>
+            {playoffs ? "playoffs" : `${year} pts`}
+          </Typography>
         </Box>
       )}
       {draft && owner === undefined && (
@@ -219,6 +240,9 @@ const PlayerListItem = ({ row, owner, myTeamId, year, draft, armed, onDraft }: R
 const PlayersView = ({ seasonId, year, picks, teams, myTeamId, draft }: Props) => {
   const pool = useDraftPool(seasonId);
   const stats = usePlayerSeasonStats<SeasonStatsRow>(String(year), seasonId);
+  // Optional: without it the list simply keeps the regular season.
+  const playoffPoints = usePostseasonPoints(seasonId).data;
+  const playoffsStarted = playoffPoints?.started ?? false;
   const settings = useLeagueSettings(seasonId).data;
   const flex = flexPositions(settings);
 
@@ -227,7 +251,10 @@ const PlayersView = ({ seasonId, year, picks, teams, myTeamId, draft }: Props) =
   const [nflTeam, setNflTeam] = useState<string | null>(null);
   const [fantasyTeamId, setFantasyTeamId] = useState<number | null>(null);
   const [availability, setAvailability] = useState<Availability>(draft ? "available" : "all");
-  const [sortKey, setSortKey] = useState("points");
+  // null follows the default, which turns to playoff points once the Wild Card kicks off.
+  const [chosenSort, setChosenSort] = useState<string | null>(null);
+  const sortKey = chosenSort ?? (playoffsStarted ? PLAYOFF_SORT : "points");
+  const playoffs = showsPlayoffs(sortKey, playoffsStarted);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [searching, setSearching] = useState(false);
   const { armedId, tap: handleDraft } = useConfirmedPick(draft?.onPick);
@@ -239,8 +266,8 @@ const PlayersView = ({ seasonId, year, picks, teams, myTeamId, draft }: Props) =
   const taken = useMemo(() => new Set(draft?.takenIds ?? []), [draft?.takenIds]);
 
   const rows = useMemo(
-    () => buildPlayerRows(pool.data ?? [], stats.data ?? []),
-    [pool.data, stats.data],
+    () => buildPlayerRows(pool.data ?? [], stats.data ?? [], playoffPoints?.players),
+    [pool.data, stats.data, playoffPoints?.players],
   );
   const nflTeams = useMemo(
     () => [...new Set(rows.map((row) => row.team))].sort((a, b) => a.localeCompare(b)),
@@ -263,8 +290,10 @@ const PlayersView = ({ seasonId, year, picks, teams, myTeamId, draft }: Props) =
 
   const choosePosition = (next: string | null) => {
     setPosition(next);
-    // A stat sort only makes sense for the position it came from.
-    setSortKey("points");
+    // A stat sort only makes sense for the position it came from; points and name carry over.
+    setChosenSort((key) =>
+      key === "points" || key === "name" || key === PLAYOFF_SORT ? key : null,
+    );
   };
 
   if (pool.isLoading || stats.isLoading) return <LoadingState what="players" />;
@@ -353,8 +382,11 @@ const PlayersView = ({ seasonId, year, picks, teams, myTeamId, draft }: Props) =
               label="Sort"
               icon={<SwapVertIcon />}
               value={sortKey}
-              options={sortOptions(position, year).map(({ key, label }) => ({ value: key, label }))}
-              onChange={setSortKey}
+              options={sortOptions(position, year, playoffsStarted).map(({ key, label }) => ({
+                value: key,
+                label,
+              }))}
+              onChange={setChosenSort}
             />
           </>
         )}
@@ -441,6 +473,7 @@ const PlayersView = ({ seasonId, year, picks, teams, myTeamId, draft }: Props) =
               owner={owners.get(row.id)}
               myTeamId={myTeamId}
               year={year}
+              playoffs={playoffs}
               draft={draft}
               armed={armedId === row.id}
               onDraft={() => handleDraft(row.id)}

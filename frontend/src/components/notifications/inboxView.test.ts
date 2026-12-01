@@ -52,9 +52,24 @@ describe("describeNotification", () => {
     });
     expect(describeNotification(item("player_scored", payload)).path).toBe("/leagues/3/teams/12");
     expect(describeNotification(item("round_result", payload))).toEqual({
-      title: "Wild Card is final",
-      body: "See how you moved in Family League.",
+      title: "Wild Card round results",
+      body: "See the standings in Family League.",
       path: "/leagues/3",
+    });
+    const moved = { seasonId: 9, teamId: 12, round: 2, rank: 1, rankChange: 2 };
+    expect(describeNotification(item("round_result", moved))).toMatchObject({
+      title: "Divisional round results",
+      body: "You're 1st in Family League, up 2 spots.",
+    });
+    const dropped = { seasonId: 9, teamId: 12, round: 3, rank: 3, rankChange: -1 };
+    expect(describeNotification(item("round_result", dropped))).toMatchObject({
+      title: "Conference Championship results",
+      body: "You're 3rd in Family League, down 1 spot.",
+    });
+    const final = { seasonId: 9, teamId: 12, round: 4, rank: 12, rankChange: 0 };
+    expect(describeNotification(item("round_result", final))).toMatchObject({
+      title: "Super Bowl results",
+      body: "You finished 12th in Family League.",
     });
     expect(describeNotification(item("team_eliminated", { seasonId: 9, teamId: 12 }))).toEqual({
       title: "Your last player's team lost",

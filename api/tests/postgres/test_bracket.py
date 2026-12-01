@@ -2,7 +2,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.core.config import get_settings
@@ -195,6 +195,7 @@ async def test_a_game_lists_each_sides_players_with_game_points_and_fantasy_team
     await _field(db)
     db.add(NFLPlayer(id=13, name="Rb Undrafted", position="RB", team_id=2))
     db.add(NFLPlayer(id=14, name="Te Quiet", position="TE", team_id=2))
+    db.add(NFLPlayer(id=15, name="Qb Backup", position="QB", team_id=2))
     await db.flush()
     db.add_all(
         [
@@ -202,6 +203,7 @@ async def test_a_game_lists_each_sides_players_with_game_points_and_fantasy_team
             TeamPlayer(season_id=season.id, team_id=teams[0].id, player_id=12),
             NFLPlayerGameStats(game_id="wc", player_id=10, passing_yards=250),
             NFLPlayerGameStats(game_id="wc", player_id=13, rushing_yards=40),
+            NFLPlayerGameStats(game_id="wc", player_id=15, passing_yards=25),
             # Nobody drafted him and he scored nothing: left out.
             NFLPlayerGameStats(game_id="wc", player_id=14),
         ]
@@ -220,12 +222,60 @@ async def test_a_game_lists_each_sides_players_with_game_points_and_fantasy_team
     ]
     assert home == [("Qb One", 10.0, "Team 1", True)]
     away = [(p["name"], p["points"], p["fantasyTeam"]) for p in body["away"]["players"]]
-    # Best first; a drafted player with no line yet still shows, without points.
-    assert away == [("Rb Undrafted", 4.0, None), ("Wr Two", None, "Team 0")]
+    # By position (QB, RB, WR, ...), then best first: the backup QB's 1 point still
+    # leads; a drafted player with no line yet still shows, without points.
+    assert away == [
+        ("Qb Backup", 1.0, None),
+        ("Rb Undrafted", 4.0, None),
+        ("Wr Two", None, "Team 0"),
+    ]
 
     async with client_as("uid-1") as client:
         missing = await client.get(f"/api/seasons/{season.id}/games/nope")
     assert missing.status_code == 404
+
+
+async def test_postseason_points_add_each_players_games_with_the_multipliers(
+    db: AsyncSession, client_as: ClientFactory
+) -> None:
+    season, _, _, _ = await make_season(db, draft_status="completed")
+    await _field(db)
+    await db.execute(
+        update(SeasonSettings)
+        .where(SeasonSettings.season_id == season.id)
+        .values(multiplier_divisional=2)
+    )
+    db.add_all(
+        [
+            NFLPlayerGameStats(
+                game_id="wc", player_id=10, passing_yards=250, passing_touchdowns=2
+            ),
+            NFLPlayerGameStats(game_id="div", player_id=10, passing_yards=100),
+            NFLPlayerGameStats(game_id="wc", player_id=12, receiving_yards=50),
+        ]
+    )
+    await db.flush()
+
+    async with client_as("uid-1") as client:
+        response = await client.get(f"/api/seasons/{season.id}/postseason-points")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["started"] is True
+    players = {p["playerId"]: p for p in body["players"]}
+    # 18 in the Wild Card, then 4 doubled in the Divisional; no line, no entry.
+    assert (players[10]["points"], players[10]["games"]) == (26.0, 2)
+    assert players[10]["statLine"].startswith("0/0, 350 yds, 2 TD")
+    assert players[12]["points"] == 5.0
+    assert 11 not in players
+
+    # Before the first Wild Card kickoff the list keeps leading with the season.
+    await db.execute(
+        update(NFLGame).where(NFLGame.id == "wc").values(game_time_epoch="4102444800")
+    )
+    await db.flush()
+    async with client_as("uid-1") as client:
+        later = await client.get(f"/api/seasons/{season.id}/postseason-points")
+    assert later.json()["started"] is False
 
 
 async def test_a_players_postseason_has_each_games_line_breakdown_and_owner(

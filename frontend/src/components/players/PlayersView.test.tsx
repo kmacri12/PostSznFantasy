@@ -10,7 +10,10 @@ const player = (id: number, name: string, position: string, teamAbv: string): Pl
   teamAbv,
 });
 
+let playoffs: { started: boolean; players: unknown[] } | undefined;
+
 vi.mock("../../api/queries", () => ({
+  usePostseasonPoints: () => ({ data: playoffs }),
   useDraftPool: () => ({
     data: [
       player(1, "Josh Allen", "QB", "BUF"),
@@ -30,6 +33,10 @@ vi.mock("../../api/queries", () => ({
   }),
   useLeagueSettings: () => ({ data: { id: 1, seasonId: 5, rosterNumFlexWrRbTe: 1 } }),
 }));
+
+afterEach(() => {
+  playoffs = undefined;
+});
 
 const teams = [
   { id: 10, name: "Kyle's Kings" },
@@ -91,6 +98,21 @@ describe("PlayersView outside a draft", () => {
     expect(screen.getByRole("button", { name: "Status: All" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Draft / })).toBeNull();
     expect(screen.queryByText(/Drafted by/)).toBeNull();
+  });
+
+  it("leads with playoff points once the Wild Card has kicked off, the season one sort away", () => {
+    playoffs = {
+      started: true,
+      players: [{ playerId: 3, points: 24.5, statLine: "98 rush yds, 1 TD", games: 1 }],
+    };
+    renderView();
+    expect(names()).toEqual(["James Cook", "Josh Allen", "Puka Nacua"]);
+    expect(screen.getByText(/98 rush yds/)).toBeInTheDocument();
+    expect(screen.getByText("24.5")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Sort: Playoff pts" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "2025 pts" }));
+    expect(names()).toEqual(["Josh Allen", "Puka Nacua", "James Cook"]);
+    expect(screen.getByText(/4,306 yds/)).toBeInTheDocument();
   });
 
   it("offers FLEX only because the league has a flex slot, and filters by position and search", () => {

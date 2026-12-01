@@ -2,7 +2,9 @@
 fantasy line in the game, plus anyone the league drafted from those teams, each with
 this game's fantasy points and the fantasy team that owns him."""
 
+from collections import defaultdict
 from collections.abc import Iterable
+from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -16,10 +18,13 @@ from api.models.bracket_models import (
     GamePlayer,
     GamePlayers,
     GameSide,
+    PlayerPlayoffPoints,
     PlayerPostseason,
     PlayerRoundLine,
+    PostseasonPoints,
 )
 from api.models.enums import DRAFTABLE_POSITION_VALUES, PlayerPosition
+from api.services.playoff_field import first_wild_card_kickoff
 from api.services.round_status import GameFacts, load_games
 from api.services.stat_lines import stat_line
 from api.services.team_units import scoring_members
@@ -67,6 +72,10 @@ def _team(team: NFLTeam) -> BracketTeam:
     )
 
 
+# Grouped like a lineup (QB, RB, WR, TE, K, DST), best first within a position.
+_POSITION_ORDER = {position.value: i for i, position in enumerate(PlayerPosition)}
+
+
 def _side(
     team: NFLTeam,
     points: int | None,
@@ -74,7 +83,12 @@ def _side(
 ) -> GameSide:
     ordered = sorted(
         players,
-        key=lambda p: (-(p.points or 0), p.fantasy_team is None, p.name),
+        key=lambda p: (
+            _POSITION_ORDER.get(p.position, len(_POSITION_ORDER)),
+            -(p.points or 0),
+            p.fantasy_team is None,
+            p.name,
+        ),
     )
     return GameSide(team=_team(team), points=points, players=ordered)
 
@@ -230,4 +244,51 @@ async def player_postseason(
         fantasy_team=owner.name if owner else None,
         mine=owner is not None and owner.id == my_team_id,
         rounds=sorted(rounds, key=lambda line: line.round),
+    )
+
+
+async def postseason_points(
+    db: AsyncSession, year: int, settings: SeasonSettings, now: datetime
+) -> PostseasonPoints:
+    """Each draftable player's points over his own postseason games so far, with the
+    round multipliers, the same numbers his player sheet adds up."""
+    kickoff = await first_wild_card_kickoff(db, year)
+    rows = (
+        await db.execute(
+            select(NFLPlayer, NFLPlayerGameStats, NFLGame.game_week)
+            .join(NFLPlayerGameStats, NFLPlayerGameStats.player_id == NFLPlayer.id)
+            .join(NFLGame, NFLPlayerGameStats.game_id == NFLGame.id)
+            .where(
+                NFLGame.season == year,
+                NFLGame.season_type == "post",
+                NFLGame.game_week.is_not(None),
+                NFLPlayer.position.in_(DRAFTABLE_POSITION_VALUES),
+            )
+        )
+    ).all()
+    points: dict[int, Decimal] = defaultdict(Decimal)
+    games: dict[int, list[NFLPlayerGameStats]] = defaultdict(list)
+    positions: dict[int, PlayerPosition | None] = {}
+    for player, stats, week in rows:
+        index = postseason_round_index(week or 0)
+        if index is None:
+            continue
+        position = PlayerPosition.from_str(player.position)
+        multiplier = Decimal(str(getattr(settings, ROUND_MULTIPLIER_FIELDS[index])))
+        points[player.id] += calculate_player_points(stats, settings, position) * (
+            multiplier
+        )
+        games[player.id].append(stats)
+        positions[player.id] = position
+    return PostseasonPoints(
+        started=kickoff is not None and kickoff <= now,
+        players=[
+            PlayerPlayoffPoints(
+                player_id=player_id,
+                points=float(total.quantize(Decimal("0.01"))),
+                stat_line=stat_line(games[player_id], positions[player_id]),
+                games=len(games[player_id]),
+            )
+            for player_id, total in points.items()
+        ],
     )

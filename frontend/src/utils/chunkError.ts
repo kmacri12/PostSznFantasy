@@ -10,6 +10,8 @@ const CHUNK_MESSAGES = [
   "Failed to fetch dynamically imported module", // Chromium
   "error loading dynamically imported module", // Firefox
   "Importing a module script failed", // Safari
+  // Safari, when the host answers a missing page file with the SPA's index.html.
+  "is not a valid JavaScript MIME type",
   "Unable to preload CSS",
 ];
 

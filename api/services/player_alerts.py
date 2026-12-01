@@ -365,10 +365,18 @@ def _ordinal(n: int) -> str:
     return f"{n}{suffix}"
 
 
-def _movement(before: int | None, after: int) -> str:
-    if before is None or before == after:
+def _movement(change: int) -> str:
+    if change == 0:
         return ""
-    return f", {'up' if after < before else 'down'} {abs(before - after)}"
+    places = "spot" if abs(change) == 1 else "spots"
+    return f", {'up' if change > 0 else 'down'} {abs(change)} {places}"
+
+
+def _round_results_title(round_: int) -> str:
+    """'Divisional round results' but 'Super Bowl results': "Divisional is final"
+    read as an unfinished sentence."""
+    name = ROUND_NAMES[round_]
+    return f"{name} round results" if round_ <= 2 else f"{name} results"
 
 
 def _ranks_before(
@@ -476,6 +484,7 @@ async def _team_round_alert(
     team_id = row.team_id
     total = _number(row.total or Decimal(0))
     out = row.players_left == 0 and not season_over
+    result: dict[str, int] = {}
     if out:
         key, kind = "eliminated", "team_eliminated"
         title = "Your last player's team lost"
@@ -485,15 +494,18 @@ async def _team_round_alert(
         )
     elif latest is not None and (row.players_left or season_over):
         key, kind = f"round:{latest}", "round_result"
-        points_this_round = _number(
-            (row.wild_card, row.divisional, row.conf_champ, row.super_bowl)[latest - 1]
-            or Decimal(0)
-        )
-        title = f"{ROUND_NAMES[latest]} is final"
+        round_points = (row.wild_card, row.divisional, row.conf_champ, row.super_bowl)[
+            latest - 1
+        ] or Decimal(0)
+        rank_change = 0 if rank_before is None else rank_before - rank
+        title = _round_results_title(latest)
+        standing = "You finished" if season_over else "You're"
         body = (
-            f"{league_name}: you're {_ordinal(rank)}{_movement(rank_before, rank)} with "
-            f"{total} points ({points_this_round} this round)."
+            f"{standing} {_ordinal(rank)} in {league_name}{_movement(rank_change)}. "
+            f"{_number(round_points)} points this round, {total} total."
         )
+        # Whole numbers only, like every payload: the inbox words its line from these.
+        result = {"round": latest, "rank": rank, "rankChange": rank_change}
     else:
         return 0
     if not await _claim(db, team_id, [key], now):
@@ -504,8 +516,7 @@ async def _team_round_alert(
         notifications.Notice(
             kind=kind,  # type: ignore[arg-type]
             league_id=league_id,
-            payload={"seasonId": season_id, "teamId": team_id}
-            | ({"round": latest} if kind == "round_result" and latest else {}),
+            payload={"seasonId": season_id, "teamId": team_id} | result,
             push=push.PushMessage(
                 title=title,
                 body=body,

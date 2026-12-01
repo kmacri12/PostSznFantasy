@@ -1,4 +1,9 @@
-import type { DraftPick, LeagueSettings, PlayerSummary } from "../../api/types";
+import type {
+  DraftPick,
+  LeagueSettings,
+  PlayerPlayoffPoints,
+  PlayerSummary,
+} from "../../api/types";
 import { normalizePosition } from "../team/moves";
 
 /** One regular-season stat row of `GET /api/players/player-season-stats`. */
@@ -21,6 +26,10 @@ export interface PlayerRow {
   /** "4,306 yds, 31 TD, 11 INT": the regular-season line for the position. */
   line: string;
   stats: SeasonStatsRow | undefined;
+  /** Postseason points so far (round multipliers applied), null before his first playoff line. */
+  playoffPoints: number | null;
+  /** His postseason stats added up. */
+  playoffLine: string;
 }
 
 /** The fantasy team that drafted a player, and where in the draft. */
@@ -130,8 +139,16 @@ export interface SortOption {
   label: string;
 }
 
-export function sortOptions(position: string | null, year: number): SortOption[] {
+export const PLAYOFF_SORT = "playoffPoints";
+
+/** "Playoff pts" leads once the Wild Card has kicked off; the season's points stay one tap away. */
+export function sortOptions(
+  position: string | null,
+  year: number,
+  playoffsStarted = false,
+): SortOption[] {
   return [
+    ...(playoffsStarted ? [{ key: PLAYOFF_SORT, label: "Playoff pts" }] : []),
     { key: "points", label: `${year} pts` },
     { key: "name", label: "Name" },
     ...(position
@@ -157,8 +174,13 @@ export function flexPositions(settings: LeagueSettings | undefined): string[] | 
  * The draft pool when the playoff field is set (every player on the 14 teams, with or
  * without regular season stats), otherwise everyone with a stat row.
  */
-export function buildPlayerRows(pool: PlayerSummary[], stats: SeasonStatsRow[]): PlayerRow[] {
+export function buildPlayerRows(
+  pool: PlayerSummary[],
+  stats: SeasonStatsRow[],
+  playoffs: PlayerPlayoffPoints[] = [],
+): PlayerRow[] {
   const byId = new Map(stats.map((row) => [row.playerId, row]));
+  const playoffById = new Map(playoffs.map((line) => [line.playerId, line]));
   const players: PlayerSummary[] =
     pool.length > 0
       ? pool
@@ -168,6 +190,7 @@ export function buildPlayerRows(pool: PlayerSummary[], stats: SeasonStatsRow[]):
         });
   return players.map((player) => {
     const row = byId.get(player.id);
+    const playoff = playoffById.get(player.id);
     const position = normalizePosition(player.position);
     return {
       id: player.id,
@@ -180,6 +203,8 @@ export function buildPlayerRows(pool: PlayerSummary[], stats: SeasonStatsRow[]):
       points: row?.fantasyPoints ?? null,
       line: statLine(position, row),
       stats: row,
+      playoffPoints: playoff?.points ?? null,
+      playoffLine: playoff?.statLine ?? "No playoff stats",
     };
   });
 }
@@ -229,7 +254,14 @@ export function filterRows(
 export function sortRows(rows: PlayerRow[], key: string): PlayerRow[] {
   const byName = (a: PlayerRow, b: PlayerRow) => a.name.localeCompare(b.name);
   if (key === "name") return [...rows].sort(byName);
-  const value = (row: PlayerRow) =>
-    key === "points" ? (row.points ?? Number.NEGATIVE_INFINITY) : num(row.stats, key);
+  const value = (row: PlayerRow) => {
+    if (key === "points") return row.points ?? Number.NEGATIVE_INFINITY;
+    if (key === PLAYOFF_SORT) return row.playoffPoints ?? Number.NEGATIVE_INFINITY;
+    return num(row.stats, key);
+  };
   return [...rows].sort((a, b) => value(b) - value(a) || byName(a, b));
 }
+
+/** Whether rows show playoff points and stats: under the playoff sort, and by name once the playoffs started. */
+export const showsPlayoffs = (sortKey: string, playoffsStarted: boolean): boolean =>
+  sortKey === PLAYOFF_SORT || (playoffsStarted && sortKey === "name");

@@ -669,7 +669,7 @@ export interface InboxItem {
   kind: string;
   leagueId: number;
   leagueName: string;
-  /** Ids only: seasonId, and teamId and round where the kind has them. */
+  /** Whole numbers only: seasonId, and teamId and round where the kind has them. */
   payload: {
     seasonId?: number;
     teamId?: number;
@@ -679,6 +679,9 @@ export interface InboxItem {
     playerId?: number;
     touchdowns?: number;
     scorers?: number;
+    /** Round results: the team's rank after the round and places moved (up is positive). */
+    rank?: number;
+    rankChange?: number;
   };
   /** The name behind `payload.playerId`, when the entry has one. */
   playerName?: string | null;
@@ -760,6 +763,21 @@ export interface PlayerRoundLine {
   points: number;
   pointsBreakdown: PointsBreakdownLine[];
   multiplier: number;
+}
+
+/** One player's playoff fantasy points so far, his own games with the round multipliers. */
+export interface PlayerPlayoffPoints {
+  playerId: number;
+  points: number;
+  /** His postseason stats added up, null without any. */
+  statLine: string | null;
+  games: number;
+}
+
+/** `GET /api/seasons/{id}/postseason-points`: `started` once the first Wild Card game kicked off. */
+export interface PostseasonPoints {
+  started: boolean;
+  players: PlayerPlayoffPoints[];
 }
 
 /** One player's postseason games under a season's scoring: the sheet opened from the schedule. */

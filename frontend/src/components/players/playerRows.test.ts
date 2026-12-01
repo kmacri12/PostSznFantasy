@@ -5,8 +5,10 @@ import {
   filterRows,
   flexPositions,
   ownersByPlayer,
+  PLAYOFF_SORT,
   type PlayerFilters,
   type SeasonStatsRow,
+  showsPlayoffs,
   sortOptions,
   sortRows,
   statLine,
@@ -158,6 +160,35 @@ describe("sortRows", () => {
   it("sorts by name and by a stat", () => {
     expect(sortRows(rows, "name")[0]?.name).toBe("James Cook");
     expect(sortRows(rows, "receivingYards")[0]?.name).toBe("Puka Nacua");
+  });
+});
+
+describe("playoff points", () => {
+  const playoffRows = buildPlayerRows(pool, stats, [
+    { playerId: 3, points: 31.5, statLine: "22 rush yds, 2 TD", games: 2 },
+    { playerId: 2, points: 12, statLine: "6 rec, 80 yds, 0 TD", games: 1 },
+  ]);
+
+  it("sorts by playoff points, players without a playoff line last", () => {
+    expect(sortRows(playoffRows, PLAYOFF_SORT).map((row) => row.name)).toEqual([
+      "James Cook",
+      "Puka Nacua",
+      "Josh Allen",
+      "Tyler Bass",
+    ]);
+    expect(playoffRows.find((row) => row.id === 1)?.playoffLine).toBe("No playoff stats");
+  });
+
+  it("leads with Playoff pts once the playoffs started, and shows them by name too", () => {
+    expect(sortOptions(null, 2025, true).map((option) => option.label)).toEqual([
+      "Playoff pts",
+      "2025 pts",
+      "Name",
+    ]);
+    expect(showsPlayoffs(PLAYOFF_SORT, true)).toBe(true);
+    expect(showsPlayoffs("name", true)).toBe(true);
+    expect(showsPlayoffs("name", false)).toBe(false);
+    expect(showsPlayoffs("points", true)).toBe(false);
   });
 });
 
