@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, status
@@ -12,7 +13,12 @@ from api.db.models.league import SeasonSettings, Team
 from api.db.models.user import User
 from api.db.session import DbSession
 from api.dependencies.league import SeasonCommissioner, SeasonMember
-from api.models.bracket_models import Bracket, GamePlayers, PlayerPostseason
+from api.models.bracket_models import (
+    Bracket,
+    GamePlayers,
+    PlayerPostseason,
+    PostseasonPoints,
+)
 from api.models.enums import DraftStatus, LeagueRole
 from api.models.league_models import (
     SeasonOverview,
@@ -35,6 +41,7 @@ from api.services.game_players import (
     PlayerNotFoundError,
     game_players,
     player_postseason,
+    postseason_points,
 )
 from api.services.league_admin import (
     ROSTER_LOCKED_FIELDS,
@@ -109,6 +116,22 @@ async def get_game_players(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="No such game this season"
         ) from exc
+
+
+@router.get("/{season_id}/postseason-points", response_model=PostseasonPoints)
+async def get_postseason_points(
+    season_id: int, membership: SeasonMember, db: DbSession
+) -> PostseasonPoints:
+    """Every player's playoff points so far under this season's scoring; the Draft
+    tab's player list sorts by them once the Wild Card round has kicked off."""
+    settings = (
+        await db.execute(
+            select(SeasonSettings).where(SeasonSettings.season_id == season_id)
+        )
+    ).scalar_one()
+    return await postseason_points(
+        db, membership.season.year, settings, datetime.now(UTC)
+    )
 
 
 @router.get(

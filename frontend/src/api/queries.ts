@@ -28,6 +28,7 @@ import type {
   PlayerPostseason,
   PlayerSeasonLine,
   PlayerSummary,
+  PostseasonPoints,
   RoundRecap,
   SeasonOverview,
   SeasonRecap,
@@ -117,6 +118,15 @@ export const usePlayerPostseason = (seasonId: Id | undefined, playerId: number) 
       query.state.data?.rounds.some((line) => line.state === "live")
         ? BRACKET_LIVE_REFRESH_MS
         : false,
+  });
+
+/** Every player's playoff points under the season's scoring, for the player list's Playoff pts sort. */
+export const usePostseasonPoints = (seasonId: Id | undefined) =>
+  useQuery({
+    queryKey: ["postseason-points", String(seasonId ?? "")],
+    queryFn: ({ signal }) =>
+      get<PostseasonPoints>(`/api/seasons/${seasonId}/postseason-points`, signal),
+    enabled: seasonId !== undefined,
   });
 
 export const useBracket = (seasonId: Id | undefined) =>

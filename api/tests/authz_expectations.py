@@ -125,6 +125,7 @@ EXPECTED: dict[str, Policy] = {
     "GET /api/seasons/{season_id}/bracket": LEAGUE_MEMBER,
     "GET /api/seasons/{season_id}/games/{game_id}": LEAGUE_MEMBER,
     "GET /api/seasons/{season_id}/players/{player_id}/postseason": LEAGUE_MEMBER,
+    "GET /api/seasons/{season_id}/postseason-points": LEAGUE_MEMBER,
     "GET /api/seasons/{season_id}/recap": LEAGUE_MEMBER,
     "GET /api/seasons/{season_id}/round-recap": LEAGUE_MEMBER,
     "GET /api/seasons/{season_id}/settings": LEAGUE_MEMBER,

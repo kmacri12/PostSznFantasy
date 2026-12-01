@@ -120,3 +120,22 @@ class PlayerPostseason(BaseSchema):
     fantasy_team: str | None
     mine: bool
     rounds: list[PlayerRoundLine]
+
+
+class PlayerPlayoffPoints(BaseSchema):
+    player_id: int
+    # His own postseason games with each round's multiplier, as the player sheet
+    # counts them (never a team unit's other members).
+    points: float
+    # His postseason stats added up: "2 games: 512 yds, 4 TD, 1 INT".
+    stat_line: str | None
+    games: int
+
+
+class PostseasonPoints(BaseSchema):
+    """Every player's playoff fantasy points under a season's scoring, for the
+    player list's Playoff pts sort."""
+
+    # The first Wild Card game has kicked off: the list leads with playoff points.
+    started: bool
+    players: list[PlayerPlayoffPoints]

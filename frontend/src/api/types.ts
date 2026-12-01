@@ -765,6 +765,21 @@ export interface PlayerRoundLine {
   multiplier: number;
 }
 
+/** One player's playoff fantasy points so far, his own games with the round multipliers. */
+export interface PlayerPlayoffPoints {
+  playerId: number;
+  points: number;
+  /** His postseason stats added up, null without any. */
+  statLine: string | null;
+  games: number;
+}
+
+/** `GET /api/seasons/{id}/postseason-points`: `started` once the first Wild Card game kicked off. */
+export interface PostseasonPoints {
+  started: boolean;
+  players: PlayerPlayoffPoints[];
+}
+
 /** One player's postseason games under a season's scoring: the sheet opened from the schedule. */
 export interface PlayerPostseason {
   id: number;
