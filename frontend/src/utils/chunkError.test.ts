@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clearShellCaches } from "./chunkError";
+import { clearShellCaches, isChunkLoadError } from "./chunkError";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -24,5 +24,22 @@ describe("clearShellCaches", () => {
       },
     });
     await expect(clearShellCaches()).resolves.toBeUndefined();
+  });
+});
+
+describe("isChunkLoadError", () => {
+  it("recognises each browser's failed page file, including HTML served in its place", () => {
+    const messages = [
+      "Failed to fetch dynamically imported module: https://x/assets/a.js",
+      "error loading dynamically imported module: https://x/assets/a.js",
+      "Importing a module script failed.",
+      "'text/html' is not a valid JavaScript MIME type for module script 'https://x/assets/SignInPage-Dw0YDD0l.js'.",
+    ];
+    for (const message of messages) expect(isChunkLoadError(new TypeError(message))).toBe(true);
+  });
+
+  it("leaves other errors to the generic screen", () => {
+    expect(isChunkLoadError(new TypeError("Cannot read properties of undefined"))).toBe(false);
+    expect(isChunkLoadError("not an error")).toBe(false);
   });
 });
